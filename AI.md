@@ -16,10 +16,10 @@ The work on this branch was directed by the fork's owner, called the contributor
 
 **What the contributor asked for.** "yes, add the arm64 support files to the fork", after the AI pointed out that the commit below couldn't build for arm64 without files kept outside this tree.
 
-**What the AI did.** Moved in the files it had written for the entry below, about 1,560 lines in two new directories:
+**What the AI did.** Moved in the files it had written for the entry below, about 2,120 lines in two new directories:
 
 - `cc9/arm64/` (~390 lines): system-call stubs, `setjmp`, the linker script, C stand-ins for the C++ runtime, and scripts that build the C runtime and openlibm.
-- `python9/port/cc9-arm64/` (~1,170 lines): the CPython 3.14 build script, `pyconfig.h`, the compatibility layer with the libffi, liblzma and OpenSSL configs, the patch to CPython's `Lib/`, and the OpenSSL build script.
+- `python9/port/cc9-arm64/` (~1,730 lines): the CPython 3.14 build script, `pyconfig.h`, the compatibility layer with the libffi, liblzma and OpenSSL configs, the patch to CPython's `Lib/`, and the OpenSSL build script.
 
 The scripts' paths were rewritten to find things inside this tree or through `CC9A_OUT`, `PY9_SRC`, `PY9_DEPS` and `OPENLIBM`, and each directory has a README.
 
