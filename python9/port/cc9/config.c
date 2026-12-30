@@ -56,15 +56,19 @@ extern PyObject* PyInit_select(void);
 extern PyObject* PyInit__posixsubprocess(void);
 extern PyObject* PyInit_pyexpat(void);
 extern PyObject* PyInit__socket(void);
+#ifndef PY9_MINIMAL
 extern PyObject* PyInit__ssl(void);
 extern PyObject* PyInit__hashlib(void);
+#endif
 extern PyObject* PyInit_zlib(void);
 extern PyObject* PyInit_mmap(void);  /* anon maps are malloc-backed in cc9; pip's cachecontrol needs it */
 extern PyObject* PyInit__sqlite3(void);
+#ifndef PY9_MINIMAL
 extern PyObject* PyInit_cc9demo(void);  /* rust9/PyO3 static-embed demo */
 extern PyObject* PyInit_jiter(void);  /* rust9/PyO3: openai SDK's fast JSON */
 extern PyObject* PyInit__pydantic_core(void);  /* rust9/PyO3: pydantic v2 core */
 extern PyObject* PyInit_jiter(void);  /* rust9/PyO3: openai SDK JSON */
+#endif
 
 extern PyObject* PyMarshal_Init(void);
 extern PyObject* PyInit__imp(void);
@@ -123,13 +127,17 @@ struct _inittab _PyImport_Inittab[] = {
     {"_posixsubprocess", PyInit__posixsubprocess},
     {"pyexpat", PyInit_pyexpat},
     {"_socket", PyInit__socket},
+#ifndef PY9_MINIMAL
     {"_ssl", PyInit__ssl},
     {"_hashlib", PyInit__hashlib},
+#endif
     {"zlib", PyInit_zlib},
     {"mmap", PyInit_mmap},
     {"_sqlite3", PyInit__sqlite3},
+#ifndef PY9_MINIMAL
     {"_pydantic_core", PyInit__pydantic_core},
     {"jiter", PyInit_jiter},
+#endif
 
     /* This module lives in marshal.c */
     {"marshal", PyMarshal_Init},

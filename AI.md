@@ -1,4 +1,4 @@
-# AI Contributions — agent9 (the `cc9-runtime-fixes` branch of this fork)
+# AI Contributions — agent9 (the `py314-port` branch of this fork)
 
 *About AI slop.* Fair enough: a machine wrote this file and the changes on this branch that it describes. Call it instant ramen: it's fast, it's cheap, it's genuinely edible, and nobody should pretend it simmered on a stove all afternoon. The honest answer isn't a claim about quality. It's the record below: what the person directing the work asked for, what the model wrote, what the model got wrong, and which of those mistakes a test run caught rather than luck. That includes the defects in AI-written code that running CPython's regression suite on the port found, written down in the same detail as the wins. Bon appétit, but mind the sodium content.
 
@@ -12,26 +12,42 @@ The work on this branch was directed by the fork's owner, called the contributor
 
 ## Contributions
 
-### 2026-12-30 — the tree builds on Linux, and `fma` on amd64 (Claude Fable 5.2)
+### 2026-12-30 — the branch split in two for review (Claude Fable 5.2)
 
-**What the contributor asked for.** "build and test the amd64 branch on yellowfin" (a Linux amd64 host), then "address ... a compiler wrapper". Later: "Split the run time fixes from the Python 3.14 port", which is why this branch holds only `cc9/`; the CPython 3.14 port is on `py314-port`, stacked on this one.
+**What the contributor asked for.** "Split the run time fixes from the Python 3.14 port."
 
-**What the AI did.** About 85 lines in 5 files:
+**What the AI did.** No new code. The five commits of `cc9-arm64-py314` were regrouped by directory: `cc9-runtime-fixes` holds everything under `cc9/` in three commits (runtime fixes, the arm64 layer, building on Linux), and this branch, `py314-port`, adds everything under `python9/` in one commit on top of it. The entries below were written for the original commits and describe both halves.
 
-- `cc9/host/mkwrap.sh` (new, 34 lines): a directory of LLVM tools whose `clang` adds `-nostdlibinc`, for Linux, where clang otherwise reads glibc's headers. `regen-libcxx.sh` runs without ninja and with either sed. A paragraph in `cc9/README.md`.
-- `cc9/runtime/fma.c` (new, 33 lines), built by `build-libm.sh`: `fma` for amd64, over openlibm's, correcting the sign of an underflowed result. Not asked for; CPython's `test_math` on amd64 showed the defect. `fmal` is not corrected.
+**How it was checked.** This branch's tree was compared with the last commit of `cc9-arm64-py314`: identical except for this file. Nothing was rebuilt or rerun after the split.
 
-**How it was checked.** On a Linux amd64 host under hyper9, with the LLVM 22.1.8 release binaries and only this tree's scripts: wrapper, libc++ headers, runtime and libm built, and upstream's suite (`cc9/test/suite`) passed 11 of 11. The `fma` case was checked from the CPython 3.14 build of the other branch. The split itself only moved files between branches: this branch's `cc9/` is byte for byte the tree those checks ran on, but upstream's own `python9` (CPython 3.11) was never built against it.
+### 2026-12-30 — CPython 3.14 builds for amd64, and the tree builds on Linux (Claude Fable 5.2)
+
+**What the contributor asked for.** "Commit, push, then address ctypes, config, and a compiler wrapper": the three things the previous entry named as missing for an amd64 CPython. Then "yes" to committing and pushing the result.
+
+**What the AI did.** About 210 lines added and 30 removed in 13 files:
+
+- `python9/port/cc9-arm64/`: `build_py314.py` and `build-openssl.sh` take `PY9_ARCH=amd64` (target flags, upstream's `libcc9cxx.a`, its linker script, libffi's `x86/` sources). `py9_ffi_tramp.S` gains an amd64 half of the callback trampoline table, 32 bytes a trampoline as on arm64. `ffi.h`, `fficonfig.h` and `pyconfig.h` choose by architecture; on amd64 `long double` is the x87 type.
+- `cc9/host/mkwrap.sh` (new): a directory of LLVM tools whose `clang` adds `-nostdlibinc`, for Linux, where clang otherwise reads glibc's headers. `regen-libcxx.sh` runs without ninja and with either sed.
+- `cc9/runtime/fma.c` (new), built by `build-libm.sh`: `fma` for amd64, over openlibm's, correcting the sign of an underflowed result. Not asked for; the amd64 test run showed the defect. `fmal` is not corrected.
+- Both READMEs.
+
+**How it was checked.** All on a Linux amd64 host under hyper9, built with the tree's own scripts and the LLVM 22.1.8 release binaries. The whole chain (wrapper, libc++ headers, runtime, libm, OpenSSL, CPython) built. Upstream's suite: 11 of 11. A smoke test (300 live `ctypes` callbacks, `qsort` with a Python comparison, `long double`, a child process) ran. CPython's regression suite: 402 test files pass and 29 fail; the arm64 build on macOS passes 407 and fails 24, the same 24. Of the other five, four fail identically when the arm64 interpreter is run on that Linux host (two want IPv6, which the host has off; two TLS tests get an I/O error writing to a closed connection), so they are not the amd64 build's. The fifth is below. The arm64 interpreter was rebuilt from the changed scripts and came out the same size; its smoke test and `test_ctypes`, `test_math`, `test_float` and `test_struct` pass, and its full suite was not rerun.
+
+**Defects in the AI's work, and how each was caught.**
+
+- `test_signal` (`test_stress_delivery_simultaneous`) fails on amd64 about one run in three, and passed four of four on arm64 on macOS. Cause not found; it may be the amd64 runtime, or the host. Left open.
+- The first edit to `build-openssl.sh` set the amd64 output directory after the script had already used it. Caught reading the script back, before any run.
 
 ### 2026-12-30 — amd64 link failure fixed, found by building on Linux (Claude Fable 5.2)
 
 **What the contributor asked for.** "rerun the regression suite on the fresh build; build and test the amd64 branch on yellowfin", then "Commit, push".
 
-**What the AI did.** About 115 lines changed in 6 files:
+**What the AI did.** About 120 lines changed in 8 files:
 
 - `cc9/runtime/n9wrap.c` (new, 83 lines, moved from `cc9/arm64/cstubs.c`): the C wrappers over eight system calls (path-length check, process-wide working directory, `semacquire` retried across notes), now built for both architectures.
 - `cc9/test/n9syscall.s`: the amd64 thunks for those eight calls renamed `n9raw_*`, as the arm64 ones already were. `cc9/host/build-runtime.sh` and `cc9/arm64/build-rt.sh` compile the new file.
 - `cc9/test/pollring_gate.c`: test 6 skips its ring-size check when `FIONREAD` is reporting the kernel's queue.
+- `python9/port/cc9-arm64/`: the build script marks the interpreter executable, and the README tells you to make an empty `lib-dynload`.
 
 **How it was checked.** On a Linux amd64 host with LLVM 22.1.8, upstream's `build-runtime.sh` and `build-libm.sh` (C and C++ runtime), from upstream's commit `9ffdb9c` and from this branch, both run under hyper9: upstream's suite (`cc9/test/suite`, 11 programs) passes 11 of 11 on both, and the 41 C programs in `cc9/test` exit the same on both except `ttygate`, which run without an argument now exits 2 where upstream exits 1 (its real exit code). On arm64, CPython's regression suite on a build from this tree: 407 test files pass and 24 fail, the same 24 as before this branch's last three commits. CPython was not built for amd64. The Linux build needed `-nostdlibinc` added to clang from outside the tree; upstream's scripts aren't changed for that.
 
@@ -39,14 +55,16 @@ The work on this branch was directed by the fork's owner, called the contributor
 
 - The branch as first pushed didn't link for amd64: the runtime called `n9raw_semacquire`, which only the arm64 thunks defined. The first commit's message said amd64 was unbuilt; the amd64 build the contributor asked for caught it.
 - The pipe change in the first commit (a pipe's reader no longer reads ahead) broke `pollring_gate` test 6, which measured that read-ahead. The gate run caught it. The change also takes back a throughput optimisation upstream added on purpose; that trade-off hasn't been put to upstream.
+- The Python build script left `python.aout` without its execute bit, so APE `sh` refused to run it and four test files failed. The README also omitted the empty `lib-dynload` directory, without which 35 test files failed on a warning printed at every start. The regression runs on the fresh build caught both.
 
 ### 2026-12-30 — arm64 support files, so the fork builds on its own (Claude Fable 5.2)
 
 **What the contributor asked for.** "yes, add the arm64 support files to the fork", after the AI pointed out that the commit below couldn't build for arm64 without files kept outside this tree.
 
-**What the AI did.** Moved in the files it had written for the entry below, about 390 lines in one new directory on this branch (the other, `python9/port/cc9-arm64/`, about 1,730 lines, is on `py314-port`):
+**What the AI did.** Moved in the files it had written for the entry below, about 2,120 lines in two new directories:
 
 - `cc9/arm64/` (~390 lines): system-call stubs, `setjmp`, the linker script, C stand-ins for the C++ runtime, and scripts that build the C runtime and openlibm.
+- `python9/port/cc9-arm64/` (~1,730 lines): the CPython 3.14 build script, `pyconfig.h`, the compatibility layer with the libffi, liblzma and OpenSSL configs, the patch to CPython's `Lib/`, and the OpenSSL build script.
 
 The scripts' paths were rewritten to find things inside this tree or through `CC9A_OUT`, `PY9_SRC`, `PY9_DEPS` and `OPENLIBM`, and each directory has a README.
 
@@ -55,6 +73,7 @@ The scripts' paths were rewritten to find things inside this tree or through `CC
 **Defects in the AI's work, and how each was caught.**
 
 - `build-openssl.sh` exited 1 after a successful build (its last command was a `grep` for errors that found none), which stopped the test build before Python. The test build caught it; the script now exits on whether the libraries exist.
+- The patch file carried paths from the machine it was made on. The AI noticed while copying it and rewrote them as `a/` and `b/`.
 
 ### 2026-12-30 — cc9's C runtime ported to arm64 and fixed against CPython 3.14's test suite (Claude Fable 5.2)
 
@@ -67,7 +86,7 @@ The scripts' paths were rewritten to find things inside this tree or through `CC
 - `cc9/runtime/fs.c` (~650 added): `EPIPE`, `EBADF` and `ENAMETOOLONG` where the runtime gave other errors, `utime` with a null argument, which descriptors count as a terminal, the window size.
 - `cc9/runtime/crt0.c`, `pthread.c`, `n9libc.c` (~370 added): arm64 start-up, the forking thread's identity kept in the child, a process-wide working directory.
 - `printf.c`, `stdio.c`, `wchar.c`, `fenv.c`, `shm9.c` and six headers (~120 added): `%zd` as 64 bits, `strftime` overflow, arm64 floating-point environment.
-- `cc9/host/elf2aout.py` (4 added): arm64 a.out output. (`python9/port/cc9/config.c`, 8 lines added in the same work, is on `py314-port`.)
+- `cc9/host/elf2aout.py` (4 added): arm64 a.out output. `python9/port/cc9/config.c` (8 added): a `PY9_MINIMAL` switch around the modules a minimal build lacks.
 
 The arm64 pieces that aren't in this tree (system-call stubs, `setjmp`, the linker script, and the CPython 3.14 build script) were written in the same work and aren't committed here.
 

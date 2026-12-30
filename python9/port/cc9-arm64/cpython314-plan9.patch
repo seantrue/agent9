@@ -1,0 +1,150 @@
+diff -ruN a/Lib/_sysconfigdata__plan9_.py b/Lib/_sysconfigdata__plan9_.py
+--- a/Lib/_sysconfigdata__plan9_.py
++++ b/Lib/_sysconfigdata__plan9_.py
+@@ -0,0 +1,60 @@
++# plan9: hand-authored sysconfig data for the 9front CPython port. configure
++# normally generates this; we bypass configure, so provide the config vars the
++# stdlib (sysconfig, test.support, sysconfig-driven tests) reads at runtime.
++build_time_vars = {
++    'VERSION': '3.14',
++    'prefix': '/sys/lib/python314',
++    'exec_prefix': '/sys/lib/python314',
++    'installed_base': '/sys/lib/python314',
++    'installed_platbase': '/sys/lib/python314',
++    'platbase': '/sys/lib/python314',
++    'PLATLIBDIR': 'lib',
++    'LIBDIR': '/sys/lib/python314/lib',
++    'BINDIR': '/sys/lib/python314/bin',
++    'INCLUDEPY': '/sys/lib/python314/include/python3.14',
++    'PLATFORM': 'plan9',
++    'MULTIARCH': '',
++    'ABIFLAGS': '',
++    'SOABI': 'cpython-314-plan9',
++    'EXT_SUFFIX': '.so',
++    'SHLIB_SUFFIX': '.so',
++    'SO': '.so',
++    'Py_ENABLE_SHARED': 0,
++    'Py_DEBUG': 0,
++    'WITH_PYMALLOC': 1,
++    'WITH_DOC_STRINGS': 1,
++    'CC': 'clang',
++    'CXX': 'clang++',
++    'CFLAGS': '',
++    'CCSHARED': '',
++    'CONFIGURE_CFLAGS': '',
++    'CONFIGURE_CPPFLAGS': '',
++    'CONFIGURE_LDFLAGS': '',
++    'OPT': '',
++    'BASECFLAGS': '',
++    'LDFLAGS': '',
++    'LDSHARED': 'pcc -shared',
++    'BLDSHARED': 'pcc -shared',
++    'CCSHARED': '',
++    'LINKFORSHARED': '',
++    'LIBS': '',
++    'SYSLIBS': '',
++    'LDLIBRARY': '',
++    'LIBRARY': 'libpython3.14.a',
++    'AR': 'ar',
++    'ARFLAGS': 'rc',
++    'EXE': '',
++    'SIZEOF_VOID_P': 8,
++    'SIZEOF_SIZE_T': 4,
++    'SIZEOF_LONG': 4,
++    'MACHDEP': 'plan9',
++    'HOST_GNU_TYPE': 'amd64-plan9',
++    'BUILD_GNU_TYPE': 'amd64-plan9',
++    'srcdir': '/sys/lib/python314',
++    'abs_srcdir': '/sys/lib/python314',
++    'abs_builddir': '/sys/lib/python314',
++    'PYTHONFRAMEWORK': '',
++    'PYTHONFRAMEWORKDIR': 'no-framework',
++    'PYTHONFRAMEWORKPREFIX': '',
++    'PYTHONFRAMEWORKINSTALLDIR': '',
++}
+diff -ruN a/Lib/multiprocessing/context.py b/Lib/multiprocessing/context.py
+--- a/Lib/multiprocessing/context.py
++++ b/Lib/multiprocessing/context.py
+@@ -336,10 +336,18 @@
+         'forkserver': ForkServerContext(),
+     }
+ 
++    if sys.platform == 'plan9':
++        # plan9: fork and spawn. forkserver passes descriptors over a Unix
++        # socket (SCM_RIGHTS), which Plan 9 cannot do.
++        del _concrete_contexts['forkserver']
++
+     def _get_platform_default_context():
+         # bpo-33725: running arbitrary code after fork() is no longer reliable
+         # on macOS since macOS 10.14 (Mojave). Use spawn by default instead.
+         # gh-84559: We changed everyones default to a thread safeish one in 3.14.
++        # plan9: fork is the default; forkserver is not available.
++        if sys.platform == 'plan9':
++            return _concrete_contexts['fork']
+         if reduction.HAVE_SEND_HANDLE and sys.platform != 'darwin':
+             # gh-155717: forkserver requires to write temporary files.
+             #
+diff -ruN a/Lib/multiprocessing/heap.py b/Lib/multiprocessing/heap.py
+--- a/Lib/multiprocessing/heap.py
++++ b/Lib/multiprocessing/heap.py
+@@ -77,6 +77,13 @@
+         def __init__(self, size, fd=-1):
+             self.size = size
+             self.fd = fd
++            if sys.platform == 'plan9':
++                # plan9: no writable shared mapping of a file. An anonymous
++                # shared mapping is shared with forked children, which is all
++                # the fork start method needs; fd stays -1, so the arena
++                # cannot be sent to another process (reduce_arena says so).
++                self.buffer = mmap.mmap(-1, self.size)
++                return
+             if fd == -1:
+                 # Arena is created anew (if fd != -1, it means we're coming
+                 # from rebuild_arena() below)
+diff -ruN a/Lib/multiprocessing/resource_tracker.py b/Lib/multiprocessing/resource_tracker.py
+--- a/Lib/multiprocessing/resource_tracker.py
++++ b/Lib/multiprocessing/resource_tracker.py
+@@ -44,7 +44,11 @@
+ 
+ if os.name == 'posix':
+     import _multiprocessing
+-    import _posixshmem
++    try:
++        import _posixshmem
++    except ImportError:
++        # Plan 9: no POSIX shared memory (no shm_open), so the module is not built
++        _posixshmem = None
+ 
+     # Use sem_unlink() to clean up named semaphores.
+     #
+@@ -53,7 +57,8 @@
+     # ever opened, so no cleanup would be necessary.
+     if hasattr(_multiprocessing, 'sem_unlink'):
+         _CLEANUP_FUNCS['semaphore'] = _multiprocessing.sem_unlink
+-    _CLEANUP_FUNCS['shared_memory'] = _posixshmem.shm_unlink
++    if _posixshmem is not None:
++        _CLEANUP_FUNCS['shared_memory'] = _posixshmem.shm_unlink
+ 
+ 
+ class ReentrantCallError(RuntimeError):
+diff -ruN a/Lib/venv/__init__.py b/Lib/venv/__init__.py
+--- a/Lib/venv/__init__.py
++++ b/Lib/venv/__init__.py
+@@ -193,7 +193,7 @@
+         create_if_needed(libpath)
+         # Issue 21197: create lib64 as a symlink to lib on 64-bit non-OS X POSIX
+         if ((sys.maxsize > 2**32) and (os.name == 'posix') and
+-            (sys.platform != 'darwin')):
++            (sys.platform not in ('darwin', 'plan9'))):   # Plan 9 has no symlinks
+             link_path = os.path.join(env_dir, 'lib64')
+             if not os.path.exists(link_path):   # Issue #21643
+                 os.symlink('lib', link_path)
+@@ -635,7 +635,7 @@
+     if os.name == 'nt':
+         use_symlinks = False
+     else:
+-        use_symlinks = True
++        use_symlinks = sys.platform != 'plan9'   # Plan 9 has none
+     group = parser.add_mutually_exclusive_group()
+     group.add_argument('--symlinks', default=use_symlinks,
+                        action='store_true', dest='symlinks',
