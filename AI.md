@@ -12,6 +12,24 @@ The work on this branch was directed by the fork's owner, called the contributor
 
 ## Contributions
 
+### 2026-12-30 — arm64 support files, so the fork builds on its own (Claude Fable 5.2)
+
+**What the contributor asked for.** "yes, add the arm64 support files to the fork", after the AI pointed out that the commit below couldn't build for arm64 without files kept outside this tree.
+
+**What the AI did.** Moved in the files it had written for the entry below, about 1,560 lines in two new directories:
+
+- `cc9/arm64/` (~390 lines): system-call stubs, `setjmp`, the linker script, C stand-ins for the C++ runtime, and scripts that build the C runtime and openlibm.
+- `python9/port/cc9-arm64/` (~1,170 lines): the CPython 3.14 build script, `pyconfig.h`, the compatibility layer with the libffi, liblzma and OpenSSL configs, the patch to CPython's `Lib/`, and the OpenSSL build script.
+
+The scripts' paths were rewritten to find things inside this tree or through `CC9A_OUT`, `PY9_SRC`, `PY9_DEPS` and `OPENLIBM`, and each directory has a README.
+
+**How it was checked.** One full build from this tree into an empty output directory: the runtime, openlibm, OpenSSL, then CPython from a freshly unpacked 3.14.11 source with the patch applied. The interpreter ran under hyper9 and imported `ssl`, `sqlite3`, `ctypes`, `decimal`, `bz2`, `lzma`, `multiprocessing` and `termios`. The regression suite wasn't run on this build. The frozen-module headers were copied from an earlier native build, as the README describes, not regenerated.
+
+**Defects in the AI's work, and how each was caught.**
+
+- `build-openssl.sh` exited 1 after a successful build (its last command was a `grep` for errors that found none), which stopped the test build before Python. The test build caught it; the script now exits on whether the libraries exist.
+- The patch file carried paths from the machine it was made on. The AI noticed while copying it and rewrote them as `a/` and `b/`.
+
 ### 2026-12-30 — cc9's C runtime ported to arm64 and fixed against CPython 3.14's test suite (Claude Fable 5.2)
 
 **What the contributor asked for.** "Trial approach 1 to building an arm64 python 3 for 9front/hyper9", then "Change the target to Python 3.14, and continue until it works." Later: "Can you address signal/alarm issues by layering on top of notes?", "fix the hanging test_subprocess files", "Fix failing tests", and "Fix the h9 and runtime bugs". The contributor reported two of the defects below themselves ("missing termios", "Delete key does not delete in the repl"). This commit is their request: "fork agent9 and commit the runtime changes there".
