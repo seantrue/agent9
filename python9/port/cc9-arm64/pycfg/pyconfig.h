@@ -13,12 +13,19 @@
 #undef PLATLIBDIR
 #endif
 
-/* arm64 build: long double is IEEE double (-Xclang -mlong-double-64) */
+/* arm64 build: long double is IEEE double (-Xclang -mlong-double-64). On amd64
+ * it stays the x87 80-bit type in 16 bytes, as the base file says. */
+#ifdef __aarch64__
 #undef SIZEOF_LONG_DOUBLE
 #define SIZEOF_LONG_DOUBLE 8
+#endif
 
 /* new in 3.12..3.14 */
+#ifdef __aarch64__
 #define ALIGNOF_MAX_ALIGN_T 8
+#else
+#define ALIGNOF_MAX_ALIGN_T 16
+#endif
 #define HAVE___UINT128_T 1
 #define _Py_STACK_GROWS_DOWN 1
 #define HAVE_SOCKLEN_T 1

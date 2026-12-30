@@ -12,6 +12,24 @@ The work on this branch was directed by the fork's owner, called the contributor
 
 ## Contributions
 
+### 2026-12-30 — CPython 3.14 builds for amd64, and the tree builds on Linux (Claude Fable 5.2)
+
+**What the contributor asked for.** "Commit, push, then address ctypes, config, and a compiler wrapper": the three things the previous entry named as missing for an amd64 CPython. Then "yes" to committing and pushing the result.
+
+**What the AI did.** About 210 lines added and 30 removed in 13 files:
+
+- `python9/port/cc9-arm64/`: `build_py314.py` and `build-openssl.sh` take `PY9_ARCH=amd64` (target flags, upstream's `libcc9cxx.a`, its linker script, libffi's `x86/` sources). `py9_ffi_tramp.S` gains an amd64 half of the callback trampoline table, 32 bytes a trampoline as on arm64. `ffi.h`, `fficonfig.h` and `pyconfig.h` choose by architecture; on amd64 `long double` is the x87 type.
+- `cc9/host/mkwrap.sh` (new): a directory of LLVM tools whose `clang` adds `-nostdlibinc`, for Linux, where clang otherwise reads glibc's headers. `regen-libcxx.sh` runs without ninja and with either sed.
+- `cc9/runtime/fma.c` (new), built by `build-libm.sh`: `fma` for amd64, over openlibm's, correcting the sign of an underflowed result. Not asked for; the amd64 test run showed the defect. `fmal` is not corrected.
+- Both READMEs.
+
+**How it was checked.** All on a Linux amd64 host under hyper9, built with the tree's own scripts and the LLVM 22.1.8 release binaries. The whole chain (wrapper, libc++ headers, runtime, libm, OpenSSL, CPython) built. Upstream's suite: 11 of 11. A smoke test (300 live `ctypes` callbacks, `qsort` with a Python comparison, `long double`, a child process) ran. CPython's regression suite: 402 test files pass and 29 fail; the arm64 build on macOS passes 407 and fails 24, the same 24. Of the other five, four fail identically when the arm64 interpreter is run on that Linux host (two want IPv6, which the host has off; two TLS tests get an I/O error writing to a closed connection), so they are not the amd64 build's. The fifth is below. The arm64 interpreter was rebuilt from the changed scripts and came out the same size; its smoke test and `test_ctypes`, `test_math`, `test_float` and `test_struct` pass, and its full suite was not rerun.
+
+**Defects in the AI's work, and how each was caught.**
+
+- `test_signal` (`test_stress_delivery_simultaneous`) fails on amd64 about one run in three, and passed four of four on arm64 on macOS. Cause not found; it may be the amd64 runtime, or the host. Left open.
+- The first edit to `build-openssl.sh` set the amd64 output directory after the script had already used it. Caught reading the script back, before any run.
+
 ### 2026-12-30 — amd64 link failure fixed, found by building on Linux (Claude Fable 5.2)
 
 **What the contributor asked for.** "rerun the regression suite on the fresh build; build and test the amd64 branch on yellowfin", then "Commit, push".

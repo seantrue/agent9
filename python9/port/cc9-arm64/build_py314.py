@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Cross-build CPython 3.14 for Plan 9 arm64 (a.out) with agent9's cc9 runtime
-(cc9/arm64). Static module table, no dynamic loading.
+"""Cross-build CPython 3.14 for Plan 9 arm64 or amd64 (a.out) with agent9's cc9
+runtime (PY9_ARCH=arm64, the default, or amd64). Static module table, no dynamic loading.
 
   python3 build_py314.py [-v] [-k]     -> $CC9A_OUT/py314/python.aout
   -k: keep going and list every failing file
@@ -8,7 +8,8 @@
 Environment (see README.md here):
   PY9_SRC   CPython 3.14 source tree, patched, with frozen modules  (default: ./cpython)
   PY9_DEPS  unpacked bzip2, xz, libffi, OpenSSL, zlib, SQLite       (default: ./deps)
-  CC9A_OUT  where the runtime was built and output goes            (default: cc9/arm64/out)
+  PY9_ARCH  arm64 or amd64                                          (default: arm64)
+  CC9A_OUT  where output goes, and on arm64 where the runtime is    (default: cc9/arm64/out; amd64: out-amd64 here)
 """
 import os, re, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
@@ -18,7 +19,24 @@ SRC = os.environ.get("PY9_SRC") or os.path.join(A64, "cpython")
 AGENT9 = os.path.normpath(os.path.join(A64, "..", "..", ".."))
 CC9 = os.path.join(AGENT9, "cc9")
 ARM = os.path.join(CC9, "arm64")
-OUTROOT = os.environ.get("CC9A_OUT") or os.path.join(ARM, "out")
+# PY9_ARCH: arm64 (the default) links the C-only runtime that cc9/arm64/build-rt.sh
+# builds; amd64 links upstream's cc9/lib/libcc9cxx.a and libcc9m.a
+# (cc9/host/build-runtime.sh and build-libm.sh).
+ARCH = os.environ.get("PY9_ARCH", "arm64")
+if ARCH == "arm64":
+    OUTROOT = os.environ.get("CC9A_OUT") or os.path.join(ARM, "out")
+    TARGET = ["--target=aarch64-unknown-none", "-Xclang", "-mlong-double-64", "-mno-outline-atomics"]
+    RTLIBS = [os.path.join(OUTROOT, "libcc9c.a"), os.path.join(OUTROOT, "libcc9m.a")]
+    LDSCRIPT = os.path.join(ARM, "plan9_arm64.ld")
+    FFIARCH, FFISRC = "aarch64", ("aarch64/ffi.c", "aarch64/sysv.S")
+elif ARCH == "amd64":
+    OUTROOT = os.environ.get("CC9A_OUT") or os.path.join(A64, "out-amd64")
+    TARGET = ["--target=x86_64-unknown-none", "-mno-red-zone"]
+    RTLIBS = [os.path.join(CC9, "lib", "libcc9cxx.a"), os.path.join(CC9, "lib", "libcc9m.a")]
+    LDSCRIPT = os.path.join(CC9, "test", "plan9.ld")
+    FFIARCH, FFISRC = "x86", ("x86/ffi64.c", "x86/unix64.S", "x86/ffiw64.c", "x86/win64.S")
+else:
+    sys.exit("PY9_ARCH must be arm64 or amd64")
 PYDEPS = os.environ.get("PY9_DEPS") or os.path.join(A64, "deps")
 DEPS = PYDEPS
 ZLIB = os.path.join(DEPS, "zlib-1.3.1")
@@ -29,8 +47,8 @@ LLD = (os.environ.get("CC9_LLD") or "/opt/homebrew/bin/zig ld.lld").split()
 PREFIX = "/sys/lib/python314"
 
 CFLAGS = [
-    "--target=aarch64-unknown-none", "-Xclang", "-mlong-double-64", "-fsigned-char", "-ffp-contract=off",
-    "-nostdlib", "-O2", "-std=c11", "-femulated-tls", "-fno-pic", "-mno-outline-atomics",
+    *TARGET, "-fsigned-char", "-ffp-contract=off",
+    "-nostdlib", "-O2", "-std=c11", "-femulated-tls", "-fno-pic",
     "-funwind-tables", "-D__plan9__", "-DNDEBUG", "-fno-strict-overflow",
     "-isystem", os.path.join(CC9, "runtime", "include"),
     "-I", os.path.join(A64, "pycfg"), "-I", os.path.join(A64, "port"),
@@ -184,9 +202,9 @@ OSSL_LIBS = [] if SKIP & {"_ssl"} else [os.path.join(OSSL, "libssl.a"), os.path.
 # libffi, for _ctypes
 FFI = os.path.join(PYDEPS, "libffi-3.5.2")
 FFI9 = os.path.join(A64, "port", "ffi9")
-FFIINC = ["-I", FFI9, "-I", os.path.join(FFI, "include"), "-I", os.path.join(FFI, "src", "aarch64")]
+FFIINC = ["-I", FFI9, "-I", os.path.join(FFI, "include"), "-I", os.path.join(FFI, "src", FFIARCH)]
 if not SKIP & {"_ctypes"}:
-    PORT += [os.path.join(FFI, "src", f) for f in ("prep_cif.c", "types.c", "aarch64/ffi.c", "aarch64/sysv.S")] + \
+    PORT += [os.path.join(FFI, "src", f) for f in ("prep_cif.c", "types.c") + FFISRC] + \
             [os.path.join(FFI9, "py9_ffi_closure.c"), os.path.join(FFI9, "py9_ffi_tramp.S")]
 XZINC = ["-I", os.path.join(A64, "port", "xzcfg"), "-I", os.path.join(XZ, "common")] + \
         [x for d in "api common check lz rangecoder lzma delta simple".split() for x in ("-I", os.path.join(XZ, "liblzma", d))]
@@ -287,8 +305,8 @@ def gen_symtab(elf):
     nm = subprocess.run([os.path.join(LLVM, "llvm-nm"), "--defined-only", "--extern-only", elf],
                         capture_output=True, text=True, check=True).stdout
     libsyms = set()
-    for lib in ("libcc9c.a", "libcc9m.a"):
-        out = subprocess.run([os.path.join(LLVM, "llvm-nm"), "--defined-only", "--extern-only", os.path.join(OUTROOT, lib)],
+    for lib in RTLIBS:
+        out = subprocess.run([os.path.join(LLVM, "llvm-nm"), "--defined-only", "--extern-only", lib],
                              capture_output=True, text=True).stdout
         libsyms |= {l.split()[-1] for l in out.splitlines() if len(l.split()) == 3}
     names = []
@@ -337,8 +355,7 @@ def main():
     print("compile OK; linking")
     elf = os.path.join(OUT, "python.elf"); aout = os.path.join(OUT, "python.aout")
     cmd = [*LLD, "-o", elf, *[obj_path(t) for t in tus], "--start-group", *OSSL_LIBS,
-           os.path.join(OUTROOT, "libcc9c.a"), os.path.join(OUTROOT, "libcc9m.a"), "--end-group",
-           "-T", os.path.join(ARM, "plan9_arm64.ld"), "-static", "-nostdlib"]
+           *RTLIBS, "--end-group", "-T", LDSCRIPT, "-static", "-nostdlib"]
     p = subprocess.run(cmd, capture_output=True, text=True)
     if p.returncode:
         und = sorted(set(re.findall(r"undefined symbol: (\S+)", p.stderr)))

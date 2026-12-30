@@ -50,8 +50,14 @@ extern "C" {
 #endif
 
 /* Specify which architecture libffi is configured for. */
+#if defined(__aarch64__)
 #ifndef AARCH64
 #define AARCH64
+#endif
+#else
+#ifndef X86_64
+#define X86_64
+#endif
 #endif
 
 /* ---- System configuration information --------------------------------- */
@@ -61,7 +67,7 @@ extern "C" {
 #define FFI_TYPE_INT        1
 #define FFI_TYPE_FLOAT      2
 #define FFI_TYPE_DOUBLE     3
-#if 0
+#if defined(__x86_64__)   /* long double is its own type there; on arm64 it is double */
 #define FFI_TYPE_LONGDOUBLE 4
 #else
 #define FFI_TYPE_LONGDOUBLE FFI_TYPE_DOUBLE

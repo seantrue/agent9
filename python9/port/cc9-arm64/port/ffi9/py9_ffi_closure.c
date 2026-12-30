@@ -1,4 +1,4 @@
-/* Closure allocation for libffi on Plan 9 arm64, in place of libffi's
+/* Closure allocation for libffi on Plan 9 (arm64 and amd64), in place of libffi's
  * closures.c and tramp.c: closures come from malloc and their entry points
  * from the trampoline table in py9_ffi_tramp.S (32 bytes each). */
 #include <stdlib.h>
