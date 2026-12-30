@@ -34,7 +34,9 @@ python3 build_py314.py         # -> $CC9A_OUT/py314/python.aout
 ```
 
 The interpreter expects its library at `/sys/lib/python314/lib/python3.14`
-(CPython's `Lib/`).
+(CPython's `Lib/`). Make an empty `lib-dynload` directory in it: without one
+every start prints "Could not find platform dependent libraries" on standard
+error, which also fails every test that reads a child's output.
 
 ## Limits
 

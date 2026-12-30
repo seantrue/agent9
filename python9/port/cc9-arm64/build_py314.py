@@ -349,6 +349,7 @@ def main():
         p = subprocess.run(cmd, capture_output=True, text=True)
         if p.returncode: print(p.stderr[:3000]); sys.exit(1)
     subprocess.check_call(["python3", os.path.join(CC9, "host", "elf2aout.py"), elf, aout])
+    os.chmod(aout, 0o755)   # APE sh refuses to run a file without the execute bit (exit 126)
     print("->", aout, os.path.getsize(aout), "bytes")
 
 if __name__ == "__main__":

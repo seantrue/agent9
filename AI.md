@@ -12,6 +12,25 @@ The work on this branch was directed by the fork's owner, called the contributor
 
 ## Contributions
 
+### 2026-12-30 — amd64 link failure fixed, found by building on Linux (Claude Fable 5.2)
+
+**What the contributor asked for.** "rerun the regression suite on the fresh build; build and test the amd64 branch on yellowfin", then "Commit, push".
+
+**What the AI did.** About 120 lines changed in 8 files:
+
+- `cc9/runtime/n9wrap.c` (new, 83 lines, moved from `cc9/arm64/cstubs.c`): the C wrappers over eight system calls (path-length check, process-wide working directory, `semacquire` retried across notes), now built for both architectures.
+- `cc9/test/n9syscall.s`: the amd64 thunks for those eight calls renamed `n9raw_*`, as the arm64 ones already were. `cc9/host/build-runtime.sh` and `cc9/arm64/build-rt.sh` compile the new file.
+- `cc9/test/pollring_gate.c`: test 6 skips its ring-size check when `FIONREAD` is reporting the kernel's queue.
+- `python9/port/cc9-arm64/`: the build script marks the interpreter executable, and the README tells you to make an empty `lib-dynload`.
+
+**How it was checked.** On a Linux amd64 host with LLVM 22.1.8, upstream's `build-runtime.sh` and `build-libm.sh` (C and C++ runtime), from upstream's commit `9ffdb9c` and from this branch, both run under hyper9: upstream's suite (`cc9/test/suite`, 11 programs) passes 11 of 11 on both, and the 41 C programs in `cc9/test` exit the same on both except `ttygate`, which run without an argument now exits 2 where upstream exits 1 (its real exit code). On arm64, CPython's regression suite on a build from this tree: 407 test files pass and 24 fail, the same 24 as before this branch's last three commits. CPython was not built for amd64. The Linux build needed `-nostdlibinc` added to clang from outside the tree; upstream's scripts aren't changed for that.
+
+**Defects in the AI's work, and how each was caught.**
+
+- The branch as first pushed didn't link for amd64: the runtime called `n9raw_semacquire`, which only the arm64 thunks defined. The first commit's message said amd64 was unbuilt; the amd64 build the contributor asked for caught it.
+- The pipe change in the first commit (a pipe's reader no longer reads ahead) broke `pollring_gate` test 6, which measured that read-ahead. The gate run caught it. The change also takes back a throughput optimisation upstream added on purpose; that trade-off hasn't been put to upstream.
+- The Python build script left `python.aout` without its execute bit, so APE `sh` refused to run it and four test files failed. The README also omitted the empty `lib-dynload` directory, without which 35 test files failed on a warning printed at every start. The regression runs on the fresh build caught both.
+
 ### 2026-12-30 — arm64 support files, so the fork builds on its own (Claude Fable 5.2)
 
 **What the contributor asked for.** "yes, add the arm64 support files to the fork", after the AI pointed out that the commit below couldn't build for arm64 without files kept outside this tree.

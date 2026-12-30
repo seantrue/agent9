@@ -18,7 +18,7 @@ cc() { # cc out flags... src
 }
 cc n9syscall.o -c "$HERE/n9syscall_arm64.s"
 cc setjmp.o -c "$HERE/setjmp_arm64.s"
-for f in n9libc xlocale stdio printf wchar fs poll shm9 netcompat net9 fenv; do
+for f in n9libc n9wrap xlocale stdio printf wchar fs poll shm9 netcompat net9 fenv; do
   cc $f.o -O2 -fno-builtin -c "$CC9/runtime/$f.c"
 done
 for f in posix_llvm pthread; do cc $f.o -fno-builtin -c "$CC9/runtime/$f.c"; done
