@@ -1,0 +1,38 @@
+# AI Contributions — agent9 (the `cc9-arm64-py314` branch of this fork)
+
+*About AI slop.* Fair enough: a machine wrote this file and the changes on this branch that it describes. Call it instant ramen: it's fast, it's cheap, it's genuinely edible, and nobody should pretend it simmered on a stove all afternoon. The honest answer isn't a claim about quality. It's the record below: what the person directing the work asked for, what the model wrote, what the model got wrong, and which of those mistakes a test run caught rather than luck. That includes the defects in AI-written code that running CPython's regression suite on the port found, written down in the same detail as the wins. Bon appétit, but mind the sodium content.
+
+Tracks what AI helpers contributed on this fork's branches versus the people directing them. It doesn't cover upstream's history.
+
+## Human maintainers
+
+agent9 is Alex Sadovsky's project (`Alino/agent9`): the cc9 runtime, the python9 port, and their design are upstream's. This fork was made from a one-commit clone at `9ffdb9c`, so this file can't say how upstream's own history divides between people and tools.
+
+The work on this branch was directed by the fork's owner, called the contributor below. They chose the goals and corrected the course; their words are quoted where recorded.
+
+## Contributions
+
+### 2026-12-30 — cc9's C runtime ported to arm64 and fixed against CPython 3.14's test suite (Claude Fable 5.2)
+
+**What the contributor asked for.** "Trial approach 1 to building an arm64 python 3 for 9front/hyper9", then "Change the target to Python 3.14, and continue until it works." Later: "Can you address signal/alarm issues by layering on top of notes?", "fix the hanging test_subprocess files", "Fix failing tests", and "Fix the h9 and runtime bugs". The contributor reported two of the defects below themselves ("missing termios", "Delete key does not delete in the repl"). This commit is their request: "fork agent9 and commit the runtime changes there".
+
+**What the AI did.** About 4,080 lines added and 410 removed in 20 files, all C runtime except two:
+
+- `cc9/runtime/posix_llvm.c` (~1,560 added): POSIX signals and `alarm` carried by notes, fork and wait through one helper thread, exit status in the exit string, file locks, a one-entry user and group database, console `termios`.
+- `cc9/runtime/net9.c`, `netcompat.c`, `poll.c` (~1,370 added): listening sockets polled through an acceptor thread, `EAGAIN` on non-blocking `accept`, close tearing a connection down, half-close, a 1,024-socket table, socket options read back, `socketpair`, unconnected UDP, and a pipe poll that doesn't read ahead of other processes.
+- `cc9/runtime/fs.c` (~650 added): `EPIPE`, `EBADF` and `ENAMETOOLONG` where the runtime gave other errors, `utime` with a null argument, which descriptors count as a terminal, the window size.
+- `cc9/runtime/crt0.c`, `pthread.c`, `n9libc.c` (~370 added): arm64 start-up, the forking thread's identity kept in the child, a process-wide working directory.
+- `printf.c`, `stdio.c`, `wchar.c`, `fenv.c`, `shm9.c` and six headers (~120 added): `%zd` as 64 bits, `strftime` overflow, arm64 floating-point environment.
+- `cc9/host/elf2aout.py` (4 added): arm64 a.out output. `python9/port/cc9/config.c` (8 added): a `PY9_MINIMAL` switch around the modules a minimal build lacks.
+
+The arm64 pieces that aren't in this tree (system-call stubs, `setjmp`, the linker script, and the CPython 3.14 build script) were written in the same work and aren't committed here.
+
+**How it was checked.** Built for Plan 9 arm64 only, with host clang, and run under hyper9 on a Mac's hypervisor. CPython 3.14.11's regression suite on the resulting interpreter: 406 test files pass and 25 fail (run 21 of the work). The last two changes (`isatty` for a duplicated console, `tcgetattr`'s control characters) were checked by typing into the REPL through a pseudo-terminal, and the suite wasn't rerun after them. **Not built or run: the amd64 build upstream ships, the C++ runtime, and anything on real 9front.** These files are shared with those builds, so that's the open risk in this change.
+
+**Defects in the AI's work, and how each was caught.**
+
+- Four faults in the AI's own pipe and poll layer (lost messages on a shared pipe, a helper thread reading ahead, end of file reported late, a child's stale poll entries) were found by CPython's tests, some only after several wrong theories.
+- `isatty` accepted only descriptors 0 to 2, so the line-editing REPL, which works on duplicates, failed with `ENOTTY`. The contributor caught it by running the REPL.
+- `tcgetattr` reported every control character as 0, so the Delete key did nothing in the REPL. The contributor caught it by typing.
+- Still open: `isatty` says yes for `/dev/cons` whatever is behind it, so a program started with no terminal still believes it has one. Found when the REPL looped on end of file; worked around outside this tree, not fixed here.
+- The change is one commit, not split by topic: the pieces are interleaved in `posix_llvm.c`, and the AI didn't separate them.
